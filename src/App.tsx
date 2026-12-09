@@ -15,7 +15,7 @@ const STORAGE_KEY = 'attendance-pwa-v1'
 const TARGET_KEY = 'attendance-target-minutes-v2'
 const WEEKDAYS = ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه']
 const MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند']
-const fa = (n: number) => new Intl.NumberFormat('fa-IR').format(n)
+const fa = (n: number) => new Intl.NumberFormat('fa-IR', { useGrouping: false }).format(n)
 const pad = (n: number) => String(n).padStart(2, '0')
 const holidayKey = (year: number, month: number, day: number) => `${year}/${pad(month)}/${pad(day)}`
 const normalizeHolidayYear = (payload: HolidayApiResponse, year: number): Record<string, Holiday> => {
@@ -211,7 +211,19 @@ export default function App() {
 
       <div className="content-grid">
         <section className="panel calendar-panel">
-          <div className="panel-heading"><div><h2>تقویم تردد</h2><p>برای مشاهده جزئیات، یک روز را انتخاب کن.</p></div><div className="month-switch"><button onClick={() => changeMonth(1)} aria-label="ماه بعد"><ChevronRight size={18}/></button><div><strong>{MONTHS[month.month-1]} {fa(month.year)}</strong><ChevronDown size={14}/></div><button onClick={() => changeMonth(-1)} aria-label="ماه قبل"><ChevronLeft size={18}/></button></div></div>
+          <div className="panel-heading"><div><h2>تقویم تردد</h2><p>برای مشاهده جزئیات، یک روز را انتخاب کن.</p></div><div className="month-switch"><button onClick={() => changeMonth(1)} aria-label="ماه بعد"><ChevronRight size={18}/></button><label className="month-select-wrap" aria-label="انتخاب ماه">
+            <select className="month-select" value={month.month} onChange={event => {
+              const nextMonth = Number(event.target.value)
+              setMonth(current => ({ ...current, month: nextMonth }))
+              const nextDay = Math.min(sd, jalaaliMonthLength(month.year, nextMonth))
+              setSelected(keyOf(month.year, nextMonth, nextDay))
+              setEditing(false)
+            }}>
+              {MONTHS.map((name, index) => <option key={name} value={index + 1}>{name}</option>)}
+            </select>
+            <strong>{fa(month.year)}</strong>
+            <ChevronDown size={14}/>
+          </label><button onClick={() => changeMonth(-1)} aria-label="ماه قبل"><ChevronLeft size={18}/></button></div></div>
           <div className="calendar-grid weekday-row">{WEEKDAYS.map(day => <div key={day} className={day === 'جمعه' || day === 'پنجشنبه' ? 'friday' : ''}>{day}</div>)}</div>
           <div className="calendar-grid days-grid">{cells.map((day, index) => {
             if (!day) return <div className="day-empty" key={`empty-${index}`}/>;

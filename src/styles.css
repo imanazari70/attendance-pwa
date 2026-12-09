@@ -6,3 +6,5 @@
 .daily-balance.neutral{background:#f1f5fb;color:#506782}.daily-balance.neutral strong{color:#284b76}
 
 .holiday-source{margin-top:8px;text-align:left;font-size:9px;color:#91a0b4;direction:rtl}
+.month-select-wrap{position:relative;display:flex;align-items:center;gap:5px;min-width:112px;justify-content:center;font-size:12px;cursor:pointer}.month-select{appearance:none;-webkit-appearance:none;border:0;background:transparent;color:inherit;font:inherit;font-weight:700;cursor:pointer;outline:none;direction:rtl;padding:4px 2px;max-width:94px}.month-select:focus-visible{outline:2px solid #8bb5ed;outline-offset:3px;border-radius:5px}.month-select option{background:#fff;color:#172033}
+@media(max-width:560px){.month-select-wrap{min-width:95px;font-size:11px}.month-select{max-width:78px}}
