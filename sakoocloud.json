@@ -1,0 +1,6 @@
+{
+  "runtime": "static",
+  "buildCommand": "npm install --no-audit --no-fund && npm run build",
+  "outputDir": "dist",
+  "spa": true
+}

@@ -1,2 +1,12 @@
-import { defineConfig } from 'vite'; import react from '@vitejs/plugin-react'; import { VitePWA } from 'vite-plugin-pwa';
-export default defineConfig({plugins:[react(),VitePWA({registerType:'autoUpdate',includeAssets:['icon.svg'],manifest:{name:'تردد من',short_name:'تردد من',description:'مدیریت حضور و غیاب شخصی',theme_color:'#1858df',background_color:'#f4f7ff',display:'standalone',start_url:'/',lang:'fa',dir:'rtl',icons:[{src:'/icon.svg',sizes:'any',type:'image/svg+xml',purpose:'any'}]}})]});
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+import { VitePWA } from 'vite-plugin-pwa'
+
+export default defineConfig({
+  plugins: [react(), VitePWA({
+    registerType: 'autoUpdate',
+    includeAssets: ['icons/icon.svg'],
+    manifest: false,
+    workbox: { globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'] }
+  })],
+})

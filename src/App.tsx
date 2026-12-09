@@ -1,71 +1,218 @@
-import { useEffect, useMemo, useState } from 'react';
-import { toJalaali, toGregorian, jalaaliMonthLength } from 'jalaali-js';
-import { CalendarDays, ChevronLeft, ChevronRight, Clock3, LogIn, LogOut, Pencil, Trash2, CheckCircle2, AlertTriangle, Plus, Download, Home, ChartNoAxesColumn, Settings, X, CalendarCheck, Timer, Menu } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react'
+import { jalaaliMonthLength, toGregorian } from 'jalaali-js'
+import { CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock3, Download, Edit3, LogIn, LogOut, Settings2, Trash2, TrendingUp, X } from 'lucide-react'
 
-type Rec = { entry?: string; exit?: string };
-type Records = Record<string, Rec>;
-const fa = (n:number|string) => new Intl.NumberFormat('fa-IR').format(Number(n));
-const pad = (n:number) => String(n).padStart(2,'0');
-const today = new Date();
-const jToday = toJalaali(today);
-const keyOf = (y:number,m:number,d:number) => `${y}/${pad(m)}/${pad(d)}`;
-const parseKey = (s:string) => s.split('/').map(Number);
-const monthNames = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];
-const weekdayNames = ['شنبه','یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه'];
-const currentTime = () => `${pad(new Date().getHours())}:${pad(new Date().getMinutes())}`;
-const toMinutes = (t?:string) => t ? Number(t.slice(0,2))*60+Number(t.slice(3,5)) : 0;
-const duration = (r:Rec) => r.entry && r.exit ? Math.max(0,toMinutes(r.exit)-toMinutes(r.entry)) : 0;
-const fmtHours = (mins:number) => `${fa(Math.floor(mins/60))}:${fa(mins%60).toString().padStart(2,'۰')}`;
-function App(){
- const [records,setRecords] = useState<Records>(()=>{try{return JSON.parse(localStorage.getItem('attendance-records-v1')||'{}')}catch{return {}}});
- const [ym,setYm] = useState({y:jToday.jy,m:jToday.jm});
- const [selected,setSelected] = useState(keyOf(jToday.jy,jToday.jm,jToday.jd));
- const [modal,setModal] = useState(false);
- const [draft,setDraft] = useState<Rec>({});
- const [notice,setNotice] = useState('');
- const [page,setPage] = useState<'calendar'|'reports'>('calendar');
- useEffect(()=>{localStorage.setItem('attendance-records-v1',JSON.stringify(records))},[records]);
- const days = jalaaliMonthLength(ym.y,ym.m);
- const first = toGregorian(ym.y,ym.m,1);
- const offset = (new Date(first.gy,first.gm-1,first.gd).getDay()+1)%7;
- const dayKeys = Array.from({length:offset},()=>null as string|null).concat(Array.from({length:days},(_,i)=>keyOf(ym.y,ym.m,i+1)));
- const monthRecords = useMemo(()=>Object.entries(records).filter(([k])=>{const [y,m]=parseKey(k);return y===ym.y&&m===ym.m}),[records,ym]);
- const totalMins = monthRecords.reduce((a,[,r])=>a+duration(r),0);
- const complete = monthRecords.filter(([,r])=>r.entry&&r.exit).length;
- const incomplete = monthRecords.filter(([,r])=>Boolean(r.entry)!==Boolean(r.exit)).length;
- const selectedRec = records[selected] || {};
- const [sy,sm,sd] = parseKey(selected);
- const selectedJ = `${fa(sd)} ${monthNames[sm-1]} ${fa(sy)}`;
- const isToday = selected===keyOf(jToday.jy,jToday.jm,jToday.jd);
- const moveMonth=(delta:number)=>{let m=ym.m+delta,y=ym.y;if(m<1){m=12;y--}if(m>12){m=1;y++}setYm({y,m});setSelected(keyOf(y,m,1))};
- const jumpToday=()=>{setYm({y:jToday.jy,m:jToday.jm});setSelected(keyOf(jToday.jy,jToday.jm,jToday.jd))};
- const pickDay=(k:string)=>{setSelected(k)};
- const save=(r:Rec)=>{if(!r.entry&&!r.exit){const n={...records};delete n[selected];setRecords(n)}else setRecords({...records,[selected]:r});setModal(false);setNotice('تغییرات ذخیره شد');setTimeout(()=>setNotice(''),2200)};
- const quickRecord=()=>{const r={...selectedRec};if(!r.entry)r.entry=currentTime();else if(!r.exit)r.exit=currentTime();else {setDraft(r);setModal(true);return}save(r)};
- const openEdit=()=>{setDraft({...selectedRec});setModal(true)};
- const changeMonth=(v:string)=>{const [y,m]=v.split('-').map(Number);setYm({y,m});setSelected(keyOf(y,m,1))};
- const monthValue=`${ym.y}-${pad(ym.m)}`;
- const monthLabel=`${monthNames[ym.m-1]} ${fa(ym.y)}`;
- const lastSix=Array.from({length:6},(_,i)=>{let m=ym.m-5+i,y=ym.y;while(m<1){m+=12;y--}return {y,m,label:monthNames[m-1].slice(0,3)}}).map(x=>({...x,total:Object.entries(records).filter(([k,r])=>{const [y,m]=parseKey(k);return y===x.y&&m===x.m}).reduce((a,[,r])=>a+duration(r),0)}));
- const maxBar=Math.max(1,...lastSix.map(x=>x.total));
- return <div className="app-shell">
-  <aside className="sidebar"><div className="brand"><div className="brand-mark"><Clock3 size={34}/></div><b>تردد من</b><small>مدیریت حضور و غیاب</small></div><nav><button className={page==='calendar'?'active':''} onClick={()=>setPage('calendar')}><CalendarDays/>تقویم ماهانه</button><button className={page==='reports'?'active':''} onClick={()=>setPage('reports')}><ChartNoAxesColumn/>گزارش‌ها</button></nav><div className="side-bottom"><div className="side-illustration"><CalendarCheck size={48}/><Clock3 size={34}/></div><span>نسخه شخصی ۱.۰</span></div></aside>
-  <main className="main"><header className="topbar"><div><span className="eyebrow">داشبورد حضور و غیاب</span><h1>سلام، خوش آمدی <span>👋</span></h1></div><div className="avatar">م</div></header>
-  <section className="month-toolbar"><button className="today-btn" onClick={jumpToday}><CalendarDays size={18}/> ماه جاری</button><div className="month-switch"><button aria-label="ماه بعد" onClick={()=>moveMonth(1)}><ChevronRight/></button><strong>{monthLabel}</strong><button aria-label="ماه قبل" onClick={()=>moveMonth(-1)}><ChevronLeft/></button></div><div className="month-select"><select value={monthValue} onChange={e=>changeMonth(e.target.value)} aria-label="انتخاب ماه">{Array.from({length:36},(_,i)=>{let m=jToday.jm-i,y=jToday.jy;while(m<1){m+=12;y--}return <option value={`${y}-${pad(m)}`} key={`${y}-${m}`}>{monthNames[m-1]} {fa(y)}</option>})}</select></div></section>
-  <section className="stats-grid">
-   <Stat icon={<CheckCircle2/>} tone="green" label="روزهای کامل" value={`${fa(complete)} روز`} sub={`از ${fa(days)} روز ماه`}/>
-   <Stat icon={<Clock3/>} tone="blue" label="ساعات ثبت‌شده" value={`${fmtHours(totalMins)}`} sub="ساعت و دقیقه"/>
-   <Stat icon={<AlertTriangle/>} tone="orange" label="روزهای ناقص" value={`${fa(incomplete)} روز`} sub="نیازمند تکمیل"/>
-   <Stat icon={<Plus/>} tone="purple" label="روزهای دارای ثبت" value={`${fa(monthRecords.length)} روز`} sub="دارای حداقل یک زمان"/>
-  </section>
-  {page==='calendar'?<><div className="content-grid"><section className="panel calendar-panel"><div className="panel-heading"><div><h2>تقویم {monthLabel}</h2><p>برای مشاهده یا ثبت ساعت، یک روز را انتخاب کن.</p></div><div className="legend"><span><i className="dot green"/>کامل</span><span><i className="dot orange"/>ناقص</span><span><i className="dot blue"/>انتخاب‌شده</span></div></div><div className="calendar-grid weekdays">{weekdayNames.map(d=><div key={d}>{d}</div>)}</div><div className="calendar-grid">{dayKeys.map((k,i)=>{if(!k)return <div key={`empty-${i}`} className="empty-day"/>;const r=records[k]||{};const done=!!(r.entry&&r.exit),partial=!!(r.entry||r.exit);const chosen=k===selected;return <button key={k} onClick={()=>pickDay(k)} className={`day ${chosen?'chosen':''} ${done?'done':''} ${partial&&!done?'partial':''}`}><b>{fa(parseKey(k)[2])}</b>{done?<CheckCircle2 size={14}/>:partial?<span className="tiny-dot"/>:null}</button>})}</div><div className="calendar-foot"><span><i className="dot green"/> ثبت ورود و خروج</span><span><i className="dot orange"/> فقط یک ثبت</span><span><i className="dot gray"/> بدون ثبت</span></div></section>
-  <section className="panel detail-panel"><div className="detail-head"><span>جزئیات روز انتخاب‌شده</span><b>{selectedJ}</b></div><div className="time-cards"><TimeCard label="ورود" time={selectedRec.entry} icon={<LogIn/>} tone="blue"/><TimeCard label="خروج" time={selectedRec.exit} icon={<LogOut/>} tone="green"/></div><div className={`status ${selectedRec.entry&&selectedRec.exit?'ok':selectedRec.entry||selectedRec.exit?'warn':'muted'}`}>{selectedRec.entry&&selectedRec.exit?'وضعیت: تکمیل شده':selectedRec.entry||selectedRec.exit?'وضعیت: ناقص':'هنوز ساعتی ثبت نشده'}</div><div className="detail-actions"><button className="primary-action" onClick={quickRecord} disabled={!isToday || !!(selectedRec.entry&&selectedRec.exit)}>{selectedRec.entry&&selectedRec.exit?'هر دو ساعت ثبت شده':!selectedRec.entry?'ثبت ورود با ساعت فعلی':'ثبت خروج با ساعت فعلی'} <Timer size={17}/></button><button className="outline-action" onClick={openEdit}><Pencil size={17}/> ویرایش دستی</button></div>{!isToday&&<p className="hint">برای روزهای گذشته، ساعت را از بخش «ویرایش دستی» وارد کن.</p>}{selectedRec.entry&&selectedRec.exit&&<div className="worked"><span>مدت حضور این روز</span><b>{fmtHours(duration(selectedRec))}</b></div>}</section></div>
-  <section className="panel chart-panel"><div className="panel-heading"><div><h2>روند ساعات کاری</h2><p>مقایسه مجموع ساعات ثبت‌شده در شش ماه اخیر تا ماه انتخابی</p></div><span className="chart-legend"><i className="dot blue"/> ساعات کاری</span></div><div className="bars">{lastSix.map(x=><div className="bar-col" key={`${x.y}-${x.m}`}><span>{x.total?fmtHours(x.total):'—'}</span><div className="bar-track"><div className="bar" style={{height:`${Math.max(3,x.total/maxBar*100)}%`}}/></div><small>{x.label}</small></div>)}</div></section></>:<section className="panel reports-panel"><div className="panel-heading"><div><h2>گزارش ماهانه</h2><p>خلاصه عملکرد {monthLabel}</p></div><button className="outline-action" onClick={()=>setPage('calendar')}>بازگشت به تقویم</button></div><div className="report-summary"><div><small>مجموع ساعات حضور</small><strong>{fmtHours(totalMins)}</strong></div><div><small>روزهای کامل</small><strong>{fa(complete)}</strong></div><div><small>روزهای ناقص</small><strong>{fa(incomplete)}</strong></div><div><small>روزهای ثبت‌شده</small><strong>{fa(monthRecords.length)}</strong></div></div><div className="report-list"><h3>جزئیات روزها</h3>{monthRecords.sort(([a],[b])=>a.localeCompare(b)).map(([k,r])=><div className="report-row" key={k}><b>{fa(parseKey(k)[2])} {monthNames[ym.m-1]}</b><span>ورود: {r.entry||'—'}</span><span>خروج: {r.exit||'—'}</span><strong>{r.entry&&r.exit?fmtHours(duration(r)):'ناقص'}</strong><button onClick={()=>{setSelected(k);setPage('calendar')}}><Pencil size={15}/></button></div>)}{!monthRecords.length&&<div className="empty-state">برای این ماه هنوز اطلاعاتی ثبت نشده است.</div>}</div></section>}
-  <footer>اطلاعات این نسخه فقط در همین مرورگر ذخیره می‌شود.</footer></main>
-  {modal&&<div className="modal-backdrop" onClick={()=>setModal(false)}><div className="modal" onClick={e=>e.stopPropagation()}><div className="modal-head"><div><h2>ویرایش ساعت تردد</h2><p>{selectedJ}</p></div><button className="icon-btn" onClick={()=>setModal(false)}><X/></button></div><label>ساعت ورود<input type="time" value={draft.entry||''} onChange={e=>setDraft({...draft,entry:e.target.value||undefined})}/></label><label>ساعت خروج<input type="time" value={draft.exit||''} onChange={e=>setDraft({...draft,exit:e.target.value||undefined})}/></label><div className="modal-actions"><button className="primary-action" onClick={()=>save(draft)}>ذخیره تغییرات</button><button className="delete-action" onClick={()=>{setDraft({});save({})}}><Trash2 size={17}/> حذف اطلاعات روز</button></div></div></div>}
-  {notice&&<div className="toast"><CheckCircle2 size={17}/>{notice}</div>}
- </div>
+type Entry = { checkIn: string | null; checkOut: string | null }
+type Entries = Record<string, Entry>
+type Holiday = { is_holiday?: boolean; events?: { description?: string; is_holiday?: boolean }[] }
+const STORAGE_KEY = 'attendance-pwa-v1'
+const TARGET_KEY = 'attendance-target-minutes-v2'
+const WEEKDAYS = ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه']
+const MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند']
+const fa = (n: number) => new Intl.NumberFormat('fa-IR').format(n)
+const pad = (n: number) => String(n).padStart(2, '0')
+const keyOf = (y: number, m: number, d: number) => `${y}/${pad(m)}/${pad(d)}`
+const datePartsTehran = () => {
+  const parts = new Intl.DateTimeFormat('en-US-u-ca-persian-nu-latn', { timeZone: 'Asia/Tehran', year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(new Date())
+  const get = (type: string) => Number(parts.find(p => p.type === type)?.value)
+  return { jy: get('year'), jm: get('month'), jd: get('day') }
 }
-function Stat({icon,tone,label,value,sub}:{icon:React.ReactNode,tone:string,label:string,value:string,sub:string}){return <div className={`stat ${tone}`}><div className="stat-top"><span>{label}</span><i>{icon}</i></div><strong>{value}</strong><small>{sub}</small></div>}
-function TimeCard({label,time,icon,tone}:{label:string,time?:string,icon:React.ReactNode,tone:string}){return <div className="time-card"><div className={`time-icon ${tone}`}>{icon}</div><span>{label}</span><b>{time||'--:--'}</b><small>{time?'ثبت شده':'ثبت نشده'}</small></div>}
-export default App;
+const nowTimeTehran = () => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date())
+const formatDuration = (minutes: number) => `${fa(Math.floor(minutes / 60))}:${fa(minutes % 60).padStart(2, '۰')}`
+const durationOf = (entry?: Entry) => {
+  if (!entry?.checkIn || !entry.checkOut) return 0
+  const [ih, im] = entry.checkIn.split(':').map(Number)
+  const [oh, om] = entry.checkOut.split(':').map(Number)
+  const diff = oh * 60 + om - (ih * 60 + im)
+  return diff >= 0 ? diff : diff + 24 * 60
+}
+const timeNow = () => nowTimeTehran()
+
+export default function App() {
+  const today = useMemo(datePartsTehran, [])
+  const [month, setMonth] = useState({ year: today.jy, month: today.jm })
+  const [selected, setSelected] = useState(keyOf(today.jy, today.jm, today.jd))
+  const [entries, setEntries] = useState<Entries>(() => {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') as Entries } catch { return {} }
+  })
+  const [target, setTarget] = useState(() => Number(localStorage.getItem(TARGET_KEY) || 525))
+  const [holidays, setHolidays] = useState<Record<string, Holiday>>({})
+  const [editing, setEditing] = useState(false)
+  const [draftIn, setDraftIn] = useState('')
+  const [draftOut, setDraftOut] = useState('')
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [notice, setNotice] = useState('')
+  const [installPrompt, setInstallPrompt] = useState<any>(null)
+
+  useEffect(() => { localStorage.setItem(STORAGE_KEY, JSON.stringify(entries)) }, [entries])
+  useEffect(() => { localStorage.setItem(TARGET_KEY, String(target)) }, [target])
+  useEffect(() => {
+    const handler = (event: Event) => { event.preventDefault(); setInstallPrompt(event) }
+    window.addEventListener('beforeinstallprompt', handler)
+    return () => window.removeEventListener('beforeinstallprompt', handler)
+  }, [])
+  useEffect(() => {
+    let alive = true
+    const load = async () => {
+      const days = jalaaliMonthLength(month.year, month.month)
+      const missing = Array.from({ length: days }, (_, i) => i + 1).filter(day => !holidays[keyOf(month.year, month.month, day)])
+      // Holiday data is sourced from an unofficial API whose dataset is extracted from time.ir.
+      const results = await Promise.all(missing.map(async day => {
+        try {
+          const res = await fetch(`https://holidayapi.ir/jalali/${month.year}/${month.month}/${day}`)
+          if (!res.ok) return null
+          return { key: keyOf(month.year, month.month, day), data: await res.json() as Holiday }
+        } catch { return null }
+      }))
+      if (!alive) return
+      setHolidays(old => {
+        const next = { ...old }
+        results.forEach(item => { if (item) next[item.key] = item.data })
+        return next
+      })
+    }
+    void load()
+    return () => { alive = false }
+  }, [month.year, month.month])
+
+  const monthDays = jalaaliMonthLength(month.year, month.month)
+  const firstG = toGregorian(month.year, month.month, 1)
+  const firstOffset = (new Date(firstG.gy, firstG.gm - 1, firstG.gd).getDay() + 1) % 7
+  const cells = [...Array(firstOffset).fill(null), ...Array.from({ length: monthDays }, (_, i) => i + 1)]
+  while (cells.length % 7) cells.push(null)
+  const selectedEntry = entries[selected] || { checkIn: null, checkOut: null }
+  const [sy, sm, sd] = selected.split('/').map(Number)
+  const selectedDate = toGregorian(sy, sm, sd)
+  const selectedWeekday = WEEKDAYS[(new Date(selectedDate.gy, selectedDate.gm - 1, selectedDate.gd).getDay() + 1) % 7]
+  const monthEntries = Object.entries(entries).filter(([key]) => key.startsWith(`${month.year}/${pad(month.month)}/`))
+  const workedDays = monthEntries.filter(([, e]) => e.checkIn && e.checkOut).length
+  const totalMinutes = monthEntries.reduce((sum, [, e]) => sum + durationOf(e), 0)
+  const scheduledDays = Array.from({ length: monthDays }, (_, i) => i + 1).filter(day => {
+    const key = keyOf(month.year, month.month, day)
+    const g = toGregorian(month.year, month.month, day)
+    const weekday = new Date(g.gy, g.gm - 1, g.gd).getDay()
+    const isOfficialHoliday = holidays[key]?.is_holiday || holidays[key]?.events?.some(event => event.is_holiday)
+    const isAfterToday = month.year > today.jy || (month.year === today.jy && (month.month > today.jm || (month.month === today.jm && day > today.jd)))
+    return weekday !== 5 && !isOfficialHoliday && !isAfterToday
+  }).length
+  const expectedMinutes = scheduledDays * target
+  const monthlyBalance = totalMinutes - expectedMinutes
+  const selectedWorked = durationOf(selectedEntry)
+  const selectedBalance = selectedWorked - target
+  const incompleteDays = monthEntries.filter(([, e]) => Boolean(e.checkIn) !== Boolean(e.checkOut)).length
+  const holiday = holidays[selected]
+  const holidayNames = holiday?.events?.map(e => e.description).filter(Boolean) || []
+  const isFriday = selectedWeekday === 'جمعه'
+
+  const changeMonth = (delta: number) => {
+    let y = month.year, m = month.month + delta
+    if (m < 1) { m = 12; y-- }
+    if (m > 12) { m = 1; y++ }
+    setMonth({ year: y, month: m })
+    const d = Math.min(sd, jalaaliMonthLength(y, m))
+    setSelected(keyOf(y, m, d))
+    setEditing(false)
+  }
+  const flash = (message: string) => { setNotice(message); window.setTimeout(() => setNotice(''), 2600) }
+  const stamp = () => {
+    const current = entries[selected] || { checkIn: null, checkOut: null }
+    const now = timeNow()
+    if (!current.checkIn) {
+      setEntries(old => ({ ...old, [selected]: { ...current, checkIn: now } }))
+      flash(`ورود ساعت ${now} ثبت شد`)
+    } else if (!current.checkOut) {
+      setEntries(old => ({ ...old, [selected]: { ...current, checkOut: now } }))
+      flash(`خروج ساعت ${now} ثبت شد`)
+    } else {
+      flash('ورود و خروج این روز قبلاً ثبت شده است؛ برای تغییر از ویرایش استفاده کن.')
+    }
+  }
+  const startEdit = () => { setDraftIn(selectedEntry.checkIn || ''); setDraftOut(selectedEntry.checkOut || ''); setEditing(true) }
+  const saveEdit = () => {
+    if (!draftIn && !draftOut) setEntries(old => { const copy = { ...old }; delete copy[selected]; return copy })
+    else setEntries(old => ({ ...old, [selected]: { checkIn: draftIn || null, checkOut: draftOut || null } }))
+    setEditing(false); flash('تغییرات ذخیره شد')
+  }
+  const removeEntry = () => {
+    setEntries(old => { const copy = { ...old }; delete copy[selected]; return copy })
+    setEditing(false); flash('تردد این روز حذف شد')
+  }
+  const install = async () => {
+    if (!installPrompt) { flash('از منوی مرورگر گزینه Add to Home screen را انتخاب کن.'); return }
+    await installPrompt.prompt(); setInstallPrompt(null)
+  }
+  const exportCsv = () => {
+    const rows = [['تاریخ شمسی','ورود','خروج','مدت کار (دقیقه)'], ...monthEntries.sort(([a],[b]) => a.localeCompare(b)).map(([key,e]) => [key.replaceAll('/','-'), e.checkIn || '', e.checkOut || '', String(durationOf(e))])]
+    const csv = '\uFEFF' + rows.map(row => row.join(',')).join('\n')
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+    const a = document.createElement('a'); a.href = url; a.download = `attendance-${month.year}-${pad(month.month)}.csv`; a.click(); URL.revokeObjectURL(url)
+  }
+
+  return <div className="app-shell">
+    <header className="topbar">
+      <div className="brand"><div className="brand-icon"><CalendarDays size={21}/></div><div><strong>تردد من</strong><span>مدیریت هوشمند حضور و غیاب</span></div></div>
+      <div className="top-actions">
+        <button className="icon-button install-button" onClick={install} title="نصب برنامه"><Download size={17}/><span>نصب اپ</span></button>
+        <button className="icon-button" onClick={() => setSettingsOpen(true)} title="تنظیمات"><Settings2 size={19}/></button>
+        <div className="avatar">م</div>
+      </div>
+    </header>
+
+    <main className="main-content">
+      <section className="welcome-row"><div><div className="eyebrow"><span className="live-dot"/> پنل شخصی شما</div><h1>گزارش تردد</h1><p>ورود و خروجت رو ثبت کن و وضعیت ساعت کاری ماه رو ببین.</p></div><div className="today-pill"><span>امروز</span><strong>{fa(today.jd)} {MONTHS[today.jm-1]} {fa(today.jy)}</strong></div></section>
+
+      <section className="stats-grid">
+        <article className="stat-card primary-stat"><div className="stat-top"><span>مجموع ساعات کار</span><div className="stat-icon"><Clock3 size={19}/></div></div><div className="stat-value">{formatDuration(totalMinutes)} <small>ساعت</small></div><div className="stat-foot"><TrendingUp size={14}/> مجموع زمان ثبت‌شده در این ماه</div></article>
+        <article className="stat-card"><div className="stat-top"><span>روزهای تکمیل‌شده</span><div className="stat-icon green"><CheckCircle2 size={19}/></div></div><div className="stat-value">{fa(workedDays)} <small>روز</small></div><div className="stat-foot">از {fa(monthDays)} روز تقویمی</div></article>
+        <article className="stat-card"><div className="stat-top"><span>کسری / اضافه‌کار ماه</span><div className="stat-icon amber"><TrendingUp size={19}/></div></div><div className="stat-value">{formatDuration(Math.abs(monthlyBalance))} <small>{monthlyBalance >= 0 ? 'اضافه' : 'کسری'}</small></div><div className="stat-foot">هدف این ماه: {fa(scheduledDays)} روز کاری</div></article>
+        <article className="stat-card"><div className="stat-top"><span>ثبت ناقص</span><div className="stat-icon rose"><Clock3 size={19}/></div></div><div className="stat-value">{fa(incompleteDays)} <small>روز</small></div><div className="stat-foot">فقط ورود یا فقط خروج ثبت شده</div></article>
+      </section>
+
+      <div className="content-grid">
+        <section className="panel calendar-panel">
+          <div className="panel-heading"><div><h2>تقویم تردد</h2><p>برای مشاهده جزئیات، یک روز را انتخاب کن.</p></div><div className="month-switch"><button onClick={() => changeMonth(1)} aria-label="ماه بعد"><ChevronRight size={18}/></button><div><strong>{MONTHS[month.month-1]} {fa(month.year)}</strong><ChevronDown size={14}/></div><button onClick={() => changeMonth(-1)} aria-label="ماه قبل"><ChevronLeft size={18}/></button></div></div>
+          <div className="calendar-grid weekday-row">{WEEKDAYS.map(day => <div key={day} className={day === 'جمعه' ? 'friday' : ''}>{day}</div>)}</div>
+          <div className="calendar-grid days-grid">{cells.map((day, index) => {
+            if (!day) return <div className="day-empty" key={`empty-${index}`}/>;
+            const key = keyOf(month.year, month.month, day), entry = entries[key]
+            const isSelected = key === selected, isToday = key === keyOf(today.jy,today.jm,today.jd)
+            const isHoliday = holidays[key]?.is_holiday || holidays[key]?.events?.some(e => e.is_holiday)
+            const done = Boolean(entry?.checkIn && entry?.checkOut), partial = Boolean(entry?.checkIn) !== Boolean(entry?.checkOut)
+            const g = toGregorian(month.year,month.month,day), friday = new Date(g.gy,g.gm-1,g.gd).getDay() === 5
+            return <button key={key} className={`day-cell ${isSelected?'selected':''} ${isToday?'today':''} ${friday||isHoliday?'day-holiday':''} ${done?'day-done':''} ${partial?'day-partial':''}`} onClick={() => { setSelected(key); setEditing(false) }}>
+              <span className="day-number">{fa(day)}</span>
+              {done ? <span className="day-mark success-mark"><Check size={12}/></span> : partial ? <span className="day-mark partial-mark"/> : isHoliday ? <span className="day-mark holiday-mark"/> : null}
+              {entry?.checkIn && <span className="day-time">{entry.checkIn}</span>}
+            </button>
+          })}</div>
+          <div className="calendar-legend"><span><i className="legend-dot green-dot"/> تکمیل‌شده</span><span><i className="legend-dot amber-dot"/> ناقص</span><span><i className="legend-dot gray-dot"/> ثبت‌نشده</span><span><i className="legend-dot red-dot"/> تعطیل</span></div>
+          <div className="calendar-footer"><span><CalendarDays size={15}/> تقویم شمسی</span><span>مناسبت‌ها از داده‌های تقویم ایران</span></div>
+        </section>
+
+        <aside className="panel detail-panel">
+          <div className="detail-heading"><div><span className="eyebrow">جزئیات روز انتخاب‌شده</span><h2>{fa(sd)} {MONTHS[sm-1]}</h2><p>{selectedWeekday}، {fa(sy)}</p></div><div className="date-icon"><CalendarDays size={22}/></div></div>
+          {holidayNames.length > 0 && <div className="holiday-note">{holidayNames.slice(0,2).join('، ')}</div>}
+          {isFriday && <div className="holiday-note">روز جمعه · تعطیل هفتگی</div>}
+          <div className="time-records">
+            <div className={`time-record ${selectedEntry.checkIn?'recorded':''}`}><div className="record-icon entry"><LogIn size={18}/></div><div className="record-label"><strong>ساعت ورود</strong><span>{selectedEntry.checkIn ? 'ثبت شده' : 'هنوز ثبت نشده'}</span></div><b>{selectedEntry.checkIn || '— — : — —'}</b></div>
+            <div className="record-line"/>
+            <div className={`time-record ${selectedEntry.checkOut?'recorded':''}`}><div className="record-icon exit"><LogOut size={18}/></div><div className="record-label"><strong>ساعت خروج</strong><span>{selectedEntry.checkOut ? 'ثبت شده' : 'هنوز ثبت نشده'}</span></div><b>{selectedEntry.checkOut || '— — : — —'}</b></div>
+          </div>
+          <div className="duration-box"><span>مدت کارکرد این روز</span><strong>{formatDuration(selectedWorked)}</strong></div>
+          <div className={`daily-balance ${selectedBalance >= 0 ? 'positive' : 'negative'}`}><span>{selectedBalance >= 0 ? 'اضافه‌کار امروز' : 'کسری کار امروز'}</span><strong>{formatDuration(Math.abs(selectedBalance))}</strong><small>موظفی روزانه: {formatDuration(target)}</small></div>
+          {!editing ? <>
+            <button className="primary-button" onClick={stamp} disabled={Boolean(selectedEntry.checkIn && selectedEntry.checkOut)}>{selectedEntry.checkIn ? <><LogOut size={18}/> ثبت ساعت خروج با زمان الان</> : <><LogIn size={18}/> ثبت ساعت ورود با زمان الان</>}</button>
+            <div className="secondary-actions"><button className="secondary-button" onClick={startEdit}><Edit3 size={16}/> ویرایش زمان‌ها</button><button className="delete-button" onClick={removeEntry} disabled={!selectedEntry.checkIn && !selectedEntry.checkOut}><Trash2 size={16}/> حذف</button></div>
+          </> : <div className="edit-box"><div className="edit-title"><strong>ویرایش زمان‌ها</strong><button onClick={() => setEditing(false)}><X size={17}/></button></div><label>ساعت ورود<input type="time" lang="en-GB" step="60" inputMode="numeric" placeholder="09:00" value={draftIn} onChange={e => setDraftIn(e.target.value)}/><small>از انتخاب‌گر ساعت استفاده کن یا زمان را دستی وارد کن.</small></label><label>ساعت خروج<input type="time" lang="en-GB" step="60" inputMode="numeric" placeholder="17:45" value={draftOut} onChange={e => setDraftOut(e.target.value)}/><small>امکان تایپ مستقیم ساعت هم وجود دارد.</small></label><div className="edit-actions"><button className="primary-button" onClick={saveEdit}>ذخیره تغییرات</button><button className="secondary-button" onClick={() => {setDraftIn('');setDraftOut('')}}>پاک‌کردن فیلدها</button></div></div>}
+          <div className="quick-hint"><Clock3 size={15}/><span>ثبت خودکار با ساعت فعلی تهران انجام می‌شود.</span></div>
+        </aside>
+      </div>
+
+      <section className="panel report-panel"><div className="report-heading"><div><h2>خلاصه عملکرد ماه</h2><p>مروری بر وضعیت حضور و ساعات کاری</p></div><button className="export-button" onClick={exportCsv}><Download size={16}/> خروجی Excel / CSV</button></div><div className="report-content"><div className="progress-area"><div className="progress-label"><span>پیشرفت ساعات کاری ثبت‌شده</span><b>{fa(Math.min(100, Math.round(totalMinutes / Math.max(1, expectedMinutes) * 100)))}٪</b></div><div className="progress-track"><div className="progress-fill" style={{width:`${Math.min(100,totalMinutes/Math.max(1,expectedMinutes)*100)}%`}}/></div><div className="progress-caption"><span>{formatDuration(totalMinutes)} ثبت‌شده</span><span>موظفی تا امروز: {formatDuration(expectedMinutes)}</span></div></div><div className="report-mini"><div><span>میانگین روزانه</span><b>{formatDuration(workedDays ? Math.round(totalMinutes/workedDays) : 0)}</b></div><div><span>روزهای بدون ثبت</span><b>{fa(Math.max(0, monthDays - monthEntries.length))}</b></div><div><span>ساعت کاری روزانه</span><b>{formatDuration(target)}</b></div></div></div></section>
+      <footer className="footer-note">اطلاعات تردد روی همین دستگاه ذخیره می‌شود. برای استفاده روی چند دستگاه، در مرحله بعد باید حساب کاربری و پایگاه داده اضافه شود.</footer>
+    </main>
+
+    {settingsOpen && <div className="modal-backdrop" onClick={() => setSettingsOpen(false)}><div className="settings-modal" onClick={e => e.stopPropagation()}><div className="modal-head"><div><h2>تنظیمات تردد</h2><p>هدف ساعت کاری روزانه را مشخص کن.</p></div><button onClick={() => setSettingsOpen(false)}><X size={19}/></button></div><label>ساعت کاری موظفی روزانه<select value={target} onChange={e => setTarget(Number(e.target.value))}><option value={420}>۷ ساعت</option><option value={450}>۷ ساعت و ۳۰ دقیقه</option><option value={480}>۸ ساعت</option><option value={510}>۸ ساعت و ۳۰ دقیقه</option><option value={525}>۸ ساعت و ۴۵ دقیقه (پیش‌فرض)</option><option value={540}>۹ ساعت</option></select></label><div className="modal-info">کسری ماه از مقایسه مجموع کارکرد با موظفی روزهای کاری تا امروز محاسبه می‌شود؛ جمعه‌ها و تعطیلات رسمی در موظفی لحاظ نمی‌شوند.</div><button className="primary-button" onClick={() => setSettingsOpen(false)}>ذخیره تنظیمات</button></div></div>}
+    {notice && <div className="toast"><CheckCircle2 size={17}/>{notice}</div>}
+  </div>
+}
