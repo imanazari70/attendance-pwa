@@ -4,3 +4,5 @@
 
 .daily-balance{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:-5px 0 14px;padding:10px 12px;border-radius:10px;font-size:10px}.daily-balance strong{font-size:15px;direction:ltr}.daily-balance small{font-size:9px;color:#8290a4}.daily-balance.negative{background:#fff5f1;color:#c16b50}.daily-balance.positive{background:#edf9f3;color:#21936b}.edit-box label small{font-size:9px;color:#9aa5b4;line-height:1.6}.edit-box input{font-variant-numeric:tabular-nums}
 .daily-balance.neutral{background:#f1f5fb;color:#506782}.daily-balance.neutral strong{color:#284b76}
+
+.holiday-source{margin-top:8px;text-align:left;font-size:9px;color:#91a0b4;direction:rtl}

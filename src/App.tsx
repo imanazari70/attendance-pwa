@@ -4,62 +4,33 @@ import { CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRig
 
 type Entry = { checkIn: string | null; checkOut: string | null }
 type Entries = Record<string, Entry>
-type Holiday = { is_holiday?: boolean; events?: { description?: string; is_holiday?: boolean }[] }
-const OFFICIAL_HOLIDAYS_1405: Record<string, string> = {
-  '1405/01/01': 'عید نوروز و عید فطر', '1405/01/02': 'عید نوروز و عید فطر',
-  '1405/01/03': 'عید نوروز', '1405/01/04': 'عید نوروز',
-  '1405/01/12': 'روز جمهوری اسلامی ایران', '1405/01/13': 'روز طبیعت',
-  '1405/01/25': 'شهادت امام جعفر صادق (ع)',
-  '1405/03/06': 'عید سعید قربان', '1405/03/14': 'عید غدیر خم و رحلت امام خمینی (ره)',
-  '1405/03/15': 'قیام ۱۵ خرداد', '1405/04/03': 'تاسوعای حسینی',
-  '1405/04/04': 'عاشورای حسینی', '1405/05/13': 'اربعین حسینی',
-  '1405/05/21': 'رحلت پیامبر اکرم (ص) و شهادت امام حسن مجتبی (ع)',
-  '1405/05/22': 'شهادت امام رضا (ع)', '1405/05/30': 'شهادت امام حسن عسکری (ع)',
-  '1405/06/08': 'میلاد پیامبر اکرم (ص) و امام جعفر صادق (ع)',
-  '1405/08/22': 'شهادت حضرت فاطمه زهرا (س)', '1405/10/02': 'ولادت امام علی (ع)',
-  '1405/10/16': 'مبعث پیامبر اکرم (ص)', '1405/11/22': 'پیروزی انقلاب اسلامی',
-  '1405/12/09': 'شهادت امام علی (ع)', '1405/12/19': 'عید سعید فطر',
-  '1405/12/20': 'تعطیل به مناسبت عید سعید فطر', '1405/12/29': 'روز ملی شدن صنعت نفت'
+type HolidayEvent = { description?: string; title_fa?: string; is_holiday?: boolean }
+type Holiday = { is_holiday?: boolean; estimate?: boolean; events?: HolidayEvent[] }
+type HolidayApiResponse = {
+  year: number
+  data: { year_sh: number; month_sh: number; day_sh: number; estimate?: boolean; events?: HolidayEvent[] }[]
 }
-const OFFICIAL_HOLIDAYS_1406: Record<string, string> = {
-  '1406/01/01': 'آغاز نوروز',
-  '1406/01/02': 'عید نوروز',
-  '1406/01/03': 'عید نوروز',
-  '1406/01/04': 'عید نوروز',
-  '1406/01/12': 'روز جمهوری اسلامی ایران',
-  '1406/01/13': 'روز طبیعت (سیزده‌به‌در)',
-  '1406/01/14': 'شهادت امام جعفر صادق (ع)',
-  '1406/02/27': 'عید سعید قربان',
-  '1406/03/04': 'عید سعید غدیر خم',
-  '1406/03/14': 'رحلت امام خمینی (ره)',
-  '1406/03/15': 'قیام ۱۵ خرداد',
-  '1406/03/24': 'تاسوعای حسینی',
-  '1406/03/25': 'عاشورای حسینی',
-  '1406/05/03': 'اربعین حسینی',
-  '1406/05/11': 'رحلت پیامبر اکرم (ص) و شهادت امام حسن مجتبی (ع)',
-  '1406/05/12': 'شهادت امام رضا (ع)',
-  '1406/05/20': 'شهادت امام حسن عسکری (ع)',
-  '1406/05/29': 'میلاد پیامبر اکرم (ص) و امام جعفر صادق (ع)',
-  '1406/08/11': 'شهادت حضرت فاطمه زهرا (س)',
-  '1406/09/21': 'ولادت امام علی (ع) و روز پدر',
-  '1406/10/05': 'مبعث پیامبر اکرم (ص)',
-  '1406/10/23': 'ولادت حضرت قائم (عج) – نیمه شعبان',
-  '1406/11/22': 'پیروزی انقلاب اسلامی ایران',
-  '1406/11/28': 'شهادت امام علی (ع)',
-  '1406/12/08': 'عید سعید فطر',
-  '1406/12/09': 'تعطیل به مناسبت عید سعید فطر',
-  '1406/12/29': 'روز ملی شدن صنعت نفت ایران'
-}
-const fallbackHoliday = (key: string): Holiday | undefined => {
-  const description = OFFICIAL_HOLIDAYS_1405[key] || OFFICIAL_HOLIDAYS_1406[key]
-  return description ? { is_holiday: true, events: [{ description, is_holiday: true }] } : undefined
-}
+const HOLIDAY_CACHE_PREFIX = 'attendance-holidays-live-v1-'
 const STORAGE_KEY = 'attendance-pwa-v1'
 const TARGET_KEY = 'attendance-target-minutes-v2'
 const WEEKDAYS = ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه']
 const MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند']
 const fa = (n: number) => new Intl.NumberFormat('fa-IR').format(n)
 const pad = (n: number) => String(n).padStart(2, '0')
+const holidayKey = (year: number, month: number, day: number) => `${year}/${pad(month)}/${pad(day)}`
+const normalizeHolidayYear = (payload: HolidayApiResponse, year: number): Record<string, Holiday> => {
+  const result: Record<string, Holiday> = {}
+  for (const item of payload.data || []) {
+    const events = (item.events || []).filter(event => event.is_holiday)
+    if (!events.length) continue
+    result[holidayKey(item.year_sh || year, item.month_sh, item.day_sh)] = {
+      is_holiday: true,
+      estimate: Boolean(item.estimate),
+      events
+    }
+  }
+  return result
+}
 const keyOf = (y: number, m: number, d: number) => `${y}/${pad(m)}/${pad(d)}`
 const datePartsTehran = () => {
   const parts = new Intl.DateTimeFormat('en-US-u-ca-persian-nu-latn', { timeZone: 'Asia/Tehran', year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(new Date())
@@ -86,6 +57,7 @@ export default function App() {
   })
   const [target, setTarget] = useState(() => Number(localStorage.getItem(TARGET_KEY) || 525))
   const [holidays, setHolidays] = useState<Record<string, Holiday>>({})
+  const [holidayStatus, setHolidayStatus] = useState<'loading' | 'live' | 'cached' | 'error'>('loading')
   const [editing, setEditing] = useState(false)
   const [draftIn, setDraftIn] = useState('')
   const [draftOut, setDraftOut] = useState('')
@@ -102,32 +74,43 @@ export default function App() {
   }, [])
   useEffect(() => {
     let alive = true
+    const cacheKey = `${HOLIDAY_CACHE_PREFIX}${month.year}`
     const load = async () => {
-      const days = jalaaliMonthLength(month.year, month.month)
-      const localFallback: Record<string, Holiday> = {}
-      for (let day = 1; day <= days; day++) {
-        const key = keyOf(month.year, month.month, day)
-        const fallback = fallbackHoliday(key)
-        if (fallback) localFallback[key] = fallback
-      }
-      // Render known holidays immediately; fetch the full official-event dataset through
-      // our same-origin Vercel function because holidayapi.ir has no browser CORS headers.
-      if (alive && Object.keys(localFallback).length) {
-        setHolidays(old => ({ ...old, ...localFallback }))
-      }
+      setHolidayStatus('loading')
+      // Show the last successful online response immediately while refreshing it.
       try {
-        const response = await fetch(`/api/holidays?year=${month.year}&month=${month.month}`)
-        if (!response.ok) return
-        const data = await response.json() as Record<string, Holiday>
+        const cached = localStorage.getItem(cacheKey)
+        if (cached) {
+          const parsed = JSON.parse(cached) as { fetchedAt: number; holidays: Record<string, Holiday> }
+          if (alive && parsed.holidays) {
+            setHolidays(old => ({ ...old, ...parsed.holidays }))
+            setHolidayStatus('cached')
+          }
+        }
+      } catch { /* Ignore a corrupt local cache and request fresh data. */ }
+
+      try {
+        const response = await fetch(`https://www.persian-calendar.com/api/holidays?year=${month.year}`, {
+          headers: { Accept: 'application/json' }
+        })
+        if (!response.ok) throw new Error(`Holiday API returned ${response.status}`)
+        const payload = await response.json() as HolidayApiResponse
+        if (!Array.isArray(payload.data)) throw new Error('Invalid holiday API response')
+        const fresh = normalizeHolidayYear(payload, month.year)
         if (!alive) return
-        setHolidays(old => ({ ...old, ...data, ...localFallback }))
+        setHolidays(old => {
+          const next = Object.fromEntries(Object.entries(old).filter(([key]) => !key.startsWith(`${month.year}/`)))
+          return { ...next, ...fresh }
+        })
+        localStorage.setItem(cacheKey, JSON.stringify({ fetchedAt: Date.now(), holidays: fresh }))
+        setHolidayStatus('live')
       } catch {
-        // Offline fallback remains available for the published 1405 calendar.
+        if (alive) setHolidayStatus(current => current === 'cached' ? 'cached' : 'error')
       }
     }
     void load()
     return () => { alive = false }
-  }, [month.year, month.month])
+  }, [month.year])
 
   const monthDays = jalaaliMonthLength(month.year, month.month)
   const firstG = toGregorian(month.year, month.month, 1)
@@ -145,18 +128,20 @@ export default function App() {
     const key = keyOf(month.year, month.month, day)
     const g = toGregorian(month.year, month.month, day)
     const weekday = new Date(g.gy, g.gm - 1, g.gd).getDay()
-    const holidayData = holidays[key] || fallbackHoliday(key)
+    const holidayData = holidays[key]
     const isOfficialHoliday = holidayData?.is_holiday || holidayData?.events?.some(event => event.is_holiday)
     const isAfterToday = month.year > today.jy || (month.year === today.jy && (month.month > today.jm || (month.month === today.jm && day > today.jd)))
-    return weekday !== 5 && !isOfficialHoliday && !isAfterToday
+    return weekday !== 4 && weekday !== 5 && !isOfficialHoliday && !isAfterToday
   }).length
   const expectedMinutes = scheduledDays * target
   const monthlyBalance = totalMinutes - expectedMinutes
   const selectedWorked = durationOf(selectedEntry)
-  const holiday = holidays[selected] || fallbackHoliday(selected)
-  const holidayNames = holiday?.events?.map(e => e.description).filter(Boolean) || []
+  const holiday = holidays[selected]
+  const holidayNames = holiday?.events?.map(e => e.title_fa || e.description).filter((name): name is string => Boolean(name)) || []
   const isFriday = selectedWeekday === 'جمعه'
-  const isSelectedHoliday = isFriday || Boolean(holiday?.is_holiday || holiday?.events?.some(event => event.is_holiday))
+  const isThursday = selectedWeekday === 'پنجشنبه'
+  const isWeeklyOff = isThursday || isFriday
+  const isSelectedHoliday = isWeeklyOff || Boolean(holiday?.is_holiday || holiday?.events?.some(event => event.is_holiday))
   const selectedBalance = selectedWorked - target
   const incompleteDays = monthEntries.filter(([, e]) => Boolean(e.checkIn) !== Boolean(e.checkOut)).length
 
@@ -227,29 +212,34 @@ export default function App() {
       <div className="content-grid">
         <section className="panel calendar-panel">
           <div className="panel-heading"><div><h2>تقویم تردد</h2><p>برای مشاهده جزئیات، یک روز را انتخاب کن.</p></div><div className="month-switch"><button onClick={() => changeMonth(1)} aria-label="ماه بعد"><ChevronRight size={18}/></button><div><strong>{MONTHS[month.month-1]} {fa(month.year)}</strong><ChevronDown size={14}/></div><button onClick={() => changeMonth(-1)} aria-label="ماه قبل"><ChevronLeft size={18}/></button></div></div>
-          <div className="calendar-grid weekday-row">{WEEKDAYS.map(day => <div key={day} className={day === 'جمعه' ? 'friday' : ''}>{day}</div>)}</div>
+          <div className="calendar-grid weekday-row">{WEEKDAYS.map(day => <div key={day} className={day === 'جمعه' || day === 'پنجشنبه' ? 'friday' : ''}>{day}</div>)}</div>
           <div className="calendar-grid days-grid">{cells.map((day, index) => {
             if (!day) return <div className="day-empty" key={`empty-${index}`}/>;
             const key = keyOf(month.year, month.month, day), entry = entries[key]
             const isSelected = key === selected, isToday = key === keyOf(today.jy,today.jm,today.jd)
-            const dayHoliday = holidays[key] || fallbackHoliday(key)
+            const dayHoliday = holidays[key]
             const isHoliday = Boolean(dayHoliday?.is_holiday || dayHoliday?.events?.some(e => e.is_holiday))
             const done = Boolean(entry?.checkIn && entry?.checkOut), partial = Boolean(entry?.checkIn) !== Boolean(entry?.checkOut)
-            const g = toGregorian(month.year,month.month,day), friday = new Date(g.gy,g.gm-1,g.gd).getDay() === 5
-            const holidayTitle = dayHoliday?.events?.map(event => event.description).filter(Boolean).join('، ')
-            return <button key={key} title={friday ? `جمعه${holidayTitle ? ` · ${holidayTitle}` : ''}` : holidayTitle || ''} className={`day-cell ${isSelected?'selected':''} ${isToday?'today':''} ${friday||isHoliday?'day-holiday':''} ${done?'day-done':''} ${partial?'day-partial':''}`} onClick={() => { setSelected(key); setEditing(false) }}>
+            const g = toGregorian(month.year,month.month,day), weekdayIndex = new Date(g.gy,g.gm-1,g.gd).getDay()
+            const friday = weekdayIndex === 5, thursday = weekdayIndex === 4
+            const weeklyOff = friday || thursday
+            const holidayTitle = dayHoliday?.events?.map(event => event.title_fa || event.description).filter(Boolean).join('، ')
+            const dayTitle = `${thursday ? 'پنجشنبه · تعطیل هفتگی' : friday ? 'جمعه · تعطیل هفتگی' : ''}${weeklyOff && holidayTitle ? ' · ' : ''}${holidayTitle || ''}`
+            return <button key={key} title={dayTitle} className={`day-cell ${isSelected?'selected':''} ${isToday?'today':''} ${weeklyOff||isHoliday?'day-holiday':''} ${done?'day-done':''} ${partial?'day-partial':''}`} onClick={() => { setSelected(key); setEditing(false) }}>
               <span className="day-number">{fa(day)}</span>
-              {done ? <span className="day-mark success-mark"><Check size={12}/></span> : partial ? <span className="day-mark partial-mark"/> : (friday || isHoliday) ? <span className="day-mark holiday-mark"/> : null}
+              {done ? <span className="day-mark success-mark"><Check size={12}/></span> : partial ? <span className="day-mark partial-mark"/> : (weeklyOff || isHoliday) ? <span className="day-mark holiday-mark"/> : null}
               {entry?.checkIn && <span className="day-time">{entry.checkIn}</span>}
             </button>
           })}</div>
           <div className="calendar-legend"><span><i className="legend-dot green-dot"/> تکمیل‌شده</span><span><i className="legend-dot amber-dot"/> ناقص</span><span><i className="legend-dot gray-dot"/> ثبت‌نشده</span><span><i className="legend-dot red-dot"/> تعطیل</span></div>
-          <div className="calendar-footer"><span><CalendarDays size={15}/> تقویم شمسی</span><span>تعطیلات رسمی و جمعه‌ها مشخص شده‌اند</span></div>
+          <div className="calendar-footer"><span><CalendarDays size={15}/> تقویم شمسی</span><span>تعطیلات رسمی آنلاین · پنجشنبه و جمعه غیرکاری</span></div>
+          <div className="holiday-source">{holidayStatus === 'live' ? 'تعطیلات از تقویم ایرانی به‌روز شد' : holidayStatus === 'cached' ? 'نمایش آخرین اطلاعات ذخیره‌شده؛ در انتظار اتصال به‌روزرسانی' : holidayStatus === 'loading' ? 'در حال دریافت تعطیلات رسمی…' : 'دریافت تعطیلات ناموفق بود؛ اتصال اینترنت را بررسی کن'}</div>
         </section>
 
         <aside className="panel detail-panel">
           <div className="detail-heading"><div><span className="eyebrow">جزئیات روز انتخاب‌شده</span><h2>{fa(sd)} {MONTHS[sm-1]}</h2><p>{selectedWeekday}، {fa(sy)}</p></div><div className="date-icon"><CalendarDays size={22}/></div></div>
-          {holidayNames.length > 0 && <div className="holiday-note">{holidayNames.slice(0,2).join('، ')}</div>}
+          {holidayNames.length > 0 && <div className="holiday-note">{holidayNames.slice(0,2).join('، ')}{holiday?.estimate ? ' · تاریخ قمری برآوردی' : ''}</div>}
+          {isThursday && <div className="holiday-note">روز پنجشنبه · تعطیل هفتگی</div>}
           {isFriday && <div className="holiday-note">روز جمعه · تعطیل هفتگی</div>}
           <div className="time-records">
             <div className={`time-record ${selectedEntry.checkIn?'recorded':''}`}><div className="record-icon entry"><LogIn size={18}/></div><div className="record-label"><strong>ساعت ورود</strong><span>{selectedEntry.checkIn ? 'ثبت شده' : 'هنوز ثبت نشده'}</span></div><b>{selectedEntry.checkIn || '— — : — —'}</b></div>
@@ -270,7 +260,7 @@ export default function App() {
       <footer className="footer-note">اطلاعات تردد روی همین دستگاه ذخیره می‌شود. برای استفاده روی چند دستگاه، در مرحله بعد باید حساب کاربری و پایگاه داده اضافه شود.</footer>
     </main>
 
-    {settingsOpen && <div className="modal-backdrop" onClick={() => setSettingsOpen(false)}><div className="settings-modal" onClick={e => e.stopPropagation()}><div className="modal-head"><div><h2>تنظیمات تردد</h2><p>هدف ساعت کاری روزانه را مشخص کن.</p></div><button onClick={() => setSettingsOpen(false)}><X size={19}/></button></div><label>ساعت کاری موظفی روزانه<select value={target} onChange={e => setTarget(Number(e.target.value))}><option value={420}>۷ ساعت</option><option value={450}>۷ ساعت و ۳۰ دقیقه</option><option value={480}>۸ ساعت</option><option value={510}>۸ ساعت و ۳۰ دقیقه</option><option value={525}>۸ ساعت و ۴۵ دقیقه (پیش‌فرض)</option><option value={540}>۹ ساعت</option></select></label><div className="modal-info">کسری ماه از مقایسه مجموع کارکرد با موظفی روزهای کاری تا امروز محاسبه می‌شود؛ جمعه‌ها و تعطیلات رسمی در موظفی لحاظ نمی‌شوند.</div><button className="primary-button" onClick={() => setSettingsOpen(false)}>ذخیره تنظیمات</button></div></div>}
+    {settingsOpen && <div className="modal-backdrop" onClick={() => setSettingsOpen(false)}><div className="settings-modal" onClick={e => e.stopPropagation()}><div className="modal-head"><div><h2>تنظیمات تردد</h2><p>هدف ساعت کاری روزانه را مشخص کن.</p></div><button onClick={() => setSettingsOpen(false)}><X size={19}/></button></div><label>ساعت کاری موظفی روزانه<select value={target} onChange={e => setTarget(Number(e.target.value))}><option value={420}>۷ ساعت</option><option value={450}>۷ ساعت و ۳۰ دقیقه</option><option value={480}>۸ ساعت</option><option value={510}>۸ ساعت و ۳۰ دقیقه</option><option value={525}>۸ ساعت و ۴۵ دقیقه (پیش‌فرض)</option><option value={540}>۹ ساعت</option></select></label><div className="modal-info">کسری ماه از مقایسه مجموع کارکرد با موظفی روزهای کاری تا امروز محاسبه می‌شود؛ پنجشنبه‌ها، جمعه‌ها و تعطیلات رسمی در موظفی لحاظ نمی‌شوند.</div><button className="primary-button" onClick={() => setSettingsOpen(false)}>ذخیره تنظیمات</button></div></div>}
     {notice && <div className="toast"><CheckCircle2 size={17}/>{notice}</div>}
   </div>
 }
