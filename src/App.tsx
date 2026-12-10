@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { jalaaliMonthLength, toGregorian } from 'jalaali-js'
 import { CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock3, Download, Edit3, LogIn, LogOut, Settings2, Trash2, TrendingUp, X } from 'lucide-react'
 
-type Entry = { checkIn: string | null; checkOut: string | null }
+type Entry = { checkIn: string | null; checkOut: string | null; remote?: boolean }
 type Entries = Record<string, Entry>
 type HolidayEvent = { description?: string; title_fa?: string; is_holiday?: boolean }
 type Holiday = { is_holiday?: boolean; estimate?: boolean; events?: HolidayEvent[] }
@@ -13,6 +13,8 @@ type HolidayApiResponse = {
 const HOLIDAY_CACHE_PREFIX = 'attendance-holidays-live-v1-'
 const STORAGE_KEY = 'attendance-pwa-v1'
 const TARGET_KEY = 'attendance-target-minutes-v2'
+const REMOTE_FACTOR_KEY = 'attendance-remote-factor-v1'
+const DEFAULT_REMOTE_FACTOR = 525 / 360
 const WEEKDAYS = ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه']
 const MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند']
 const fa = (n: number) => new Intl.NumberFormat('fa-IR', { useGrouping: false }).format(n)
@@ -56,6 +58,10 @@ export default function App() {
     try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') as Entries } catch { return {} }
   })
   const [target, setTarget] = useState(() => Number(localStorage.getItem(TARGET_KEY) || 525))
+  const [remoteFactor, setRemoteFactor] = useState(() => {
+    const saved = Number(localStorage.getItem(REMOTE_FACTOR_KEY))
+    return Number.isFinite(saved) && saved > 0 ? saved : DEFAULT_REMOTE_FACTOR
+  })
   const [holidays, setHolidays] = useState<Record<string, Holiday>>({})
   const [holidayStatus, setHolidayStatus] = useState<'loading' | 'live' | 'cached' | 'error'>('loading')
   const [editing, setEditing] = useState(false)
@@ -67,6 +73,7 @@ export default function App() {
 
   useEffect(() => { localStorage.setItem(STORAGE_KEY, JSON.stringify(entries)) }, [entries])
   useEffect(() => { localStorage.setItem(TARGET_KEY, String(target)) }, [target])
+  useEffect(() => { localStorage.setItem(REMOTE_FACTOR_KEY, String(remoteFactor)) }, [remoteFactor])
   useEffect(() => {
     const handler = (event: Event) => { event.preventDefault(); setInstallPrompt(event) }
     window.addEventListener('beforeinstallprompt', handler)
@@ -123,8 +130,12 @@ export default function App() {
   const selectedWeekday = WEEKDAYS[(new Date(selectedDate.gy, selectedDate.gm - 1, selectedDate.gd).getDay() + 1) % 7]
   const monthEntries = Object.entries(entries).filter(([key]) => key.startsWith(`${month.year}/${pad(month.month)}/`))
   const workedDays = monthEntries.filter(([, e]) => e.checkIn && e.checkOut).length
-  const totalMinutes = monthEntries.reduce((sum, [, e]) => sum + durationOf(e), 0)
-  const scheduledDays = Array.from({ length: monthDays }, (_, i) => i + 1).filter(day => {
+  const calculatedDurationOf = (entry?: Entry) => {
+    const rawMinutes = durationOf(entry)
+    return entry?.remote ? Math.round(rawMinutes * remoteFactor) : rawMinutes
+  }
+  const totalMinutes = monthEntries.reduce((sum, [, e]) => sum + calculatedDurationOf(e), 0)
+  const scheduledDayKeys = Array.from({ length: monthDays }, (_, i) => i + 1).filter(day => {
     const key = keyOf(month.year, month.month, day)
     const g = toGregorian(month.year, month.month, day)
     const weekday = new Date(g.gy, g.gm - 1, g.gd).getDay()
@@ -132,10 +143,12 @@ export default function App() {
     const isOfficialHoliday = holidayData?.is_holiday || holidayData?.events?.some(event => event.is_holiday)
     const isAfterToday = month.year > today.jy || (month.year === today.jy && (month.month > today.jm || (month.month === today.jm && day > today.jd)))
     return weekday !== 4 && weekday !== 5 && !isOfficialHoliday && !isAfterToday
-  }).length
+  }).map(day => keyOf(month.year, month.month, day))
+  const scheduledDays = scheduledDayKeys.length
+  const unregisteredWorkDays = scheduledDayKeys.filter(key => !entries[key]?.checkIn && !entries[key]?.checkOut).length
   const expectedMinutes = scheduledDays * target
   const monthlyBalance = totalMinutes - expectedMinutes
-  const selectedWorked = durationOf(selectedEntry)
+  const selectedWorked = calculatedDurationOf(selectedEntry)
   const holiday = holidays[selected]
   const holidayNames = holiday?.events?.map(e => e.title_fa || e.description).filter((name): name is string => Boolean(name)) || []
   const isFriday = selectedWeekday === 'جمعه'
@@ -170,9 +183,17 @@ export default function App() {
   }
   const startEdit = () => { setDraftIn(selectedEntry.checkIn || ''); setDraftOut(selectedEntry.checkOut || ''); setEditing(true) }
   const saveEdit = () => {
-    if (!draftIn && !draftOut) setEntries(old => { const copy = { ...old }; delete copy[selected]; return copy })
-    else setEntries(old => ({ ...old, [selected]: { checkIn: draftIn || null, checkOut: draftOut || null } }))
+    if (!draftIn && !draftOut) setEntries(old => {
+      const copy = { ...old }
+      if (old[selected]?.remote) copy[selected] = { checkIn: null, checkOut: null, remote: true }
+      else delete copy[selected]
+      return copy
+    })
+    else setEntries(old => ({ ...old, [selected]: { ...old[selected], checkIn: draftIn || null, checkOut: draftOut || null, remote: Boolean(old[selected]?.remote) } }))
     setEditing(false); flash('تغییرات ذخیره شد')
+  }
+  const toggleRemote = (remote: boolean) => {
+    setEntries(old => ({ ...old, [selected]: { ...(old[selected] || { checkIn: null, checkOut: null }), remote } }))
   }
   const removeEntry = () => {
     setEntries(old => { const copy = { ...old }; delete copy[selected]; return copy })
@@ -183,7 +204,7 @@ export default function App() {
     await installPrompt.prompt(); setInstallPrompt(null)
   }
   const exportCsv = () => {
-    const rows = [['تاریخ شمسی','ورود','خروج','مدت کار (دقیقه)'], ...monthEntries.sort(([a],[b]) => a.localeCompare(b)).map(([key,e]) => [key.replaceAll('/','-'), e.checkIn || '', e.checkOut || '', String(durationOf(e))])]
+    const rows = [['تاریخ شمسی','ورود','خروج','دورکاری','مدت خام (دقیقه)','مدت محاسباتی (دقیقه)'], ...monthEntries.sort(([a],[b]) => a.localeCompare(b)).map(([key,e]) => [key.replaceAll('/','-'), e.checkIn || '', e.checkOut || '', e.remote ? 'بله' : 'خیر', String(durationOf(e)), String(calculatedDurationOf(e))])]
     const csv = '\uFEFF' + rows.map(row => row.join(',')).join('\n')
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
     const a = document.createElement('a'); a.href = url; a.download = `attendance-${month.year}-${pad(month.month)}.csv`; a.click(); URL.revokeObjectURL(url)
@@ -258,7 +279,8 @@ export default function App() {
             <div className="record-line"/>
             <div className={`time-record ${selectedEntry.checkOut?'recorded':''}`}><div className="record-icon exit"><LogOut size={18}/></div><div className="record-label"><strong>ساعت خروج</strong><span>{selectedEntry.checkOut ? 'ثبت شده' : 'هنوز ثبت نشده'}</span></div><b>{selectedEntry.checkOut || '— — : — —'}</b></div>
           </div>
-          <div className="duration-box"><span>مدت کارکرد این روز</span><strong>{formatDuration(selectedWorked)}</strong></div>
+          <label className="remote-toggle"><input type="checkbox" checked={Boolean(selectedEntry.remote)} onChange={event => toggleRemote(event.target.checked)}/><span><strong>دورکاری</strong><small>کارکرد این روز با ضریب دورکاری محاسبه شود</small></span></label>
+          <div className="duration-box"><span>مدت کارکرد محاسباتی این روز</span><strong>{formatDuration(selectedWorked)}</strong></div>
           <div className={`daily-balance ${isSelectedHoliday ? 'neutral' : selectedBalance >= 0 ? 'positive' : 'negative'}`}><span>{isSelectedHoliday ? 'روز تعطیل؛ بدون کسری موظفی' : selectedBalance >= 0 ? 'اضافه‌کار امروز' : 'کسری کار امروز'}</span><strong>{formatDuration(isSelectedHoliday ? selectedWorked : Math.abs(selectedBalance))}</strong><small>{isSelectedHoliday ? 'کارکرد تعطیل در مجموع کار ماه محاسبه می‌شود' : `موظفی روزانه: ${formatDuration(target)}`}</small></div>
           {!editing ? <>
             <button className="primary-button" onClick={stamp} disabled={Boolean(selectedEntry.checkIn && selectedEntry.checkOut)}>{selectedEntry.checkIn ? <><LogOut size={18}/> ثبت ساعت خروج با زمان الان</> : <><LogIn size={18}/> ثبت ساعت ورود با زمان الان</>}</button>
@@ -268,11 +290,11 @@ export default function App() {
         </aside>
       </div>
 
-      <section className="panel report-panel"><div className="report-heading"><div><h2>خلاصه عملکرد ماه</h2><p>مروری بر وضعیت حضور و ساعات کاری</p></div><button className="export-button" onClick={exportCsv}><Download size={16}/> خروجی Excel / CSV</button></div><div className="report-content"><div className="progress-area"><div className="progress-label"><span>پیشرفت ساعات کاری ثبت‌شده</span><b>{fa(Math.min(100, Math.round(totalMinutes / Math.max(1, expectedMinutes) * 100)))}٪</b></div><div className="progress-track"><div className="progress-fill" style={{width:`${Math.min(100,totalMinutes/Math.max(1,expectedMinutes)*100)}%`}}/></div><div className="progress-caption"><span>{formatDuration(totalMinutes)} ثبت‌شده</span><span>موظفی تا امروز: {formatDuration(expectedMinutes)}</span></div></div><div className="report-mini"><div><span>میانگین روزانه</span><b>{formatDuration(workedDays ? Math.round(totalMinutes/workedDays) : 0)}</b></div><div><span>روزهای بدون ثبت</span><b>{fa(Math.max(0, monthDays - monthEntries.length))}</b></div><div><span>ساعت کاری روزانه</span><b>{formatDuration(target)}</b></div></div></div></section>
+      <section className="panel report-panel"><div className="report-heading"><div><h2>خلاصه عملکرد ماه</h2><p>مروری بر وضعیت حضور و ساعات کاری</p></div><button className="export-button" onClick={exportCsv}><Download size={16}/> خروجی Excel / CSV</button></div><div className="report-content"><div className="progress-area"><div className="progress-label"><span>پیشرفت ساعات کاری ثبت‌شده</span><b>{fa(Math.min(100, Math.round(totalMinutes / Math.max(1, expectedMinutes) * 100)))}٪</b></div><div className="progress-track"><div className="progress-fill" style={{width:`${Math.min(100,totalMinutes/Math.max(1,expectedMinutes)*100)}%`}}/></div><div className="progress-caption"><span>{formatDuration(totalMinutes)} ثبت‌شده</span><span>موظفی تا امروز: {formatDuration(expectedMinutes)}</span></div></div><div className="report-mini"><div><span>میانگین روزانه</span><b>{formatDuration(workedDays ? Math.round(totalMinutes/workedDays) : 0)}</b></div><div><span>روزهای ثبت‌نشدهٔ کاری</span><b>{fa(unregisteredWorkDays)}</b></div><div><span>ساعت کاری روزانه</span><b>{formatDuration(target)}</b></div></div></div></section>
       <footer className="footer-note">اطلاعات تردد روی همین دستگاه ذخیره می‌شود. برای استفاده روی چند دستگاه، در مرحله بعد باید حساب کاربری و پایگاه داده اضافه شود.</footer>
     </main>
 
-    {settingsOpen && <div className="modal-backdrop" onClick={() => setSettingsOpen(false)}><div className="settings-modal" onClick={e => e.stopPropagation()}><div className="modal-head"><div><h2>تنظیمات تردد</h2><p>هدف ساعت کاری روزانه را مشخص کن.</p></div><button onClick={() => setSettingsOpen(false)}><X size={19}/></button></div><label>ساعت کاری موظفی روزانه<select value={target} onChange={e => setTarget(Number(e.target.value))}><option value={420}>۷ ساعت</option><option value={450}>۷ ساعت و ۳۰ دقیقه</option><option value={480}>۸ ساعت</option><option value={510}>۸ ساعت و ۳۰ دقیقه</option><option value={525}>۸ ساعت و ۴۵ دقیقه (پیش‌فرض)</option><option value={540}>۹ ساعت</option></select></label><div className="modal-info">کسری ماه از مقایسه مجموع کارکرد با موظفی روزهای کاری تا امروز محاسبه می‌شود؛ پنجشنبه‌ها، جمعه‌ها و تعطیلات رسمی در موظفی لحاظ نمی‌شوند.</div><button className="primary-button" onClick={() => setSettingsOpen(false)}>ذخیره تنظیمات</button></div></div>}
+    {settingsOpen && <div className="modal-backdrop" onClick={() => setSettingsOpen(false)}><div className="settings-modal" onClick={e => e.stopPropagation()}><div className="modal-head"><div><h2>تنظیمات تردد</h2><p>موظفی روزانه و ضریب محاسبه دورکاری را تنظیم کن.</p></div><button onClick={() => setSettingsOpen(false)}><X size={19}/></button></div><label>ساعت کاری موظفی روزانه<select value={target} onChange={e => setTarget(Number(e.target.value))}><option value={420}>۷ ساعت</option><option value={450}>۷ ساعت و ۳۰ دقیقه</option><option value={480}>۸ ساعت</option><option value={510}>۸ ساعت و ۳۰ دقیقه</option><option value={525}>۸ ساعت و ۴۵ دقیقه (پیش‌فرض)</option><option value={540}>۹ ساعت</option></select></label><label>ضریب دورکاری<input className="factor-input" type="number" min="1" max="3" step="0.01" value={remoteFactor} onChange={e => setRemoteFactor(Math.min(3, Math.max(1, Number(e.target.value) || 1)))}/><small>پیش‌فرض {fa(6)} ساعت دورکاری با ضریب {fa(1.46)} = {formatDuration(525)} ساعت محاسباتی. ضریب فعلی روی تمام روزهای دورکاری اعمال می‌شود.</small></label><div className="modal-info">کسری ماه از مقایسه مجموع کارکرد محاسباتی با موظفی روزهای کاری تا امروز محاسبه می‌شود؛ پنجشنبه‌ها، جمعه‌ها و تعطیلات رسمی در موظفی لحاظ نمی‌شوند. روزهای ثبت‌نشده فقط روزهای کاری گذشته و غیرتعطیل هستند.</div><button className="primary-button" onClick={() => setSettingsOpen(false)}>ذخیره تنظیمات</button></div></div>}
     {notice && <div className="toast"><CheckCircle2 size={17}/>{notice}</div>}
   </div>
 }
